@@ -5,6 +5,42 @@ description: "Synthesize an Azure Monitor impact report for a Chaos Studio v2 Sc
 
 # ChaosImpact — Post-Run Azure Monitor Synthesis
 
+## Azure SRE Agent Runtime Mode (Managed Identity Auth)
+
+When running inside **Azure SRE Agent** (where the built-in Azure CLI tool runs with the SRE Agent's managed identity, while the local shell terminal is NOT signed in to `az login` and does NOT have the `az chaos` extension):
+
+- **Do NOT run `az login`, `az chaos`, or the local PowerShell scripts (`scripts/Invoke-*.ps1`) in the terminal.**
+- **Do NOT require `startchaos-state.json` or block because a custom scenario has `recommendationStatus: NotEvaluated` or an existing configuration name (such as `rehearsal`).**
+- **Use the SRE Agent's built-in Azure CLI (`az rest` / `az resource` / `az monitor`) directly** with API version `2026-05-01-preview` — it automatically authenticates using the SRE Agent's managed identity.
+
+### Direct ARM REST endpoints for `Microsoft.Chaos` (`api-version=2026-05-01-preview`)
+
+- **Get workspace:**
+  `GET https://management.azure.com/subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.Chaos/workspaces/{ws}?api-version=2026-05-01-preview`
+- **List scenarios:**
+  `GET .../workspaces/{ws}/scenarios?api-version=2026-05-01-preview`
+- **List configurations for a scenario:**
+  `GET .../workspaces/{ws}/scenarios/{scenario}/configurations?api-version=2026-05-01-preview`
+- **Validate an existing configuration (LRO):**
+  `POST .../workspaces/{ws}/scenarios/{scenario}/configurations/{config}/validate?api-version=2026-05-01-preview`
+- **Execute a scenario configuration (returns `scenarioRunId`):**
+  `POST .../workspaces/{ws}/scenarios/{scenario}/configurations/{config}/execute?api-version=2026-05-01-preview`
+- **Poll a scenario run (every ~30s until `Succeeded`, `Failed`, or `Canceled`):**
+  `GET .../workspaces/{ws}/scenarios/{scenario}/runs/{runId}?api-version=2026-05-01-preview`
+- **List runs for a scenario (fallback to resolve `runId`):**
+  `GET .../workspaces/{ws}/scenarios/{scenario}/runs?api-version=2026-05-01-preview`
+- **Cancel an in-flight run:**
+  `POST .../workspaces/{ws}/scenarios/{scenario}/runs/{runId}/cancel?api-version=2026-05-01-preview`
+
+### Execution flow in Azure SRE Agent
+
+1. Accept workspace, resource group, scenario name, and configuration name directly from the user prompt (if configuration name is omitted and the scenario has one configuration, use it — e.g. `rehearsal`; if multiple exist, ask the user which one).
+2. Validate the configuration via `az rest --method post --url ".../validate?api-version=2026-05-01-preview"` (or skip if the user explicitly asks to skip validation).
+3. Ask the user for explicit confirmation once before calling `/execute` (summarize target, fault, duration, and any scenario caveats).
+4. Start the run via `az rest --method post --url ".../execute?api-version=2026-05-01-preview"`.
+5. Poll `GET .../runs/{runId}?api-version=2026-05-01-preview` until terminal state (`Succeeded`, `Failed`, `Canceled`), reporting per-action progress and final summary.
+6. Record `runStart` / `runEnd` timestamps so `/chaos-impact` can query Log Analytics (`ContainerLogV2`) and Azure Monitor metrics immediately after.
+
 > ⛔ **ABSOLUTE RULE**: Do NOT improvise, skip, or substitute any step. On ANY error, STOP and wait for the user.
 
 ## When to use this skill (vs. the MCP server)

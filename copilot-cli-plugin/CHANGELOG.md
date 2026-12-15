@@ -9,6 +9,16 @@ the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ### Added
 
+- **Azure SRE Agent Runtime Mode (Managed Identity Auth)** guidance across
+  `start-chaos`, `create-workspace`, `setup-scenario`, `run-scenario`, and
+  `chaos-impact` skills: direct ARM REST endpoints via SRE Agent's built-in
+  `az rest` (managed identity auth without local `az login`, PowerShell
+  scripts, or `startchaos-state.json`), subscription-scoped
+  `/locations/{location}/actions`, workspace auto-discovery via
+  `POST .../discover` when `discoveredResources` is empty, explicit
+  `resourceTargeting.include.resources` targeting, and `validations/latest`
+  polling.
+
 - `install-litmus-extension` skill for the documented Chaos Studio AKS extension:
   delegated access, prerequisite and availability checks, explicit installation
   and identity/RBAC/connection approval, existing-install preservation, and
